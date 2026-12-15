@@ -24,8 +24,8 @@ ParaView's browser viewer, ParaView Glance, runs in 3D in the DisplayXR Browser:
 1. ParaView (tested with 6.2), the zip or installer from paraview.org. The launcher uses the
    newest one it finds (see *Launcher options* below).
 2. The DisplayXR runtime (v2.55 or later) with its Leia SR plug-in, and PowerShell 7 (`pwsh`).
-3. Build the native helpers once: `native\build.bat` (Visual Studio 2022, x64 C++; writes
-   `python\bin\`). Without them, Start 3D falls back to the OpenXR window (see *Runtime*).
+3. Build the native helpers once: `native\build.bat` (git and Visual Studio 2022, x64 C++). It gets the
+   [DisplayXR host library](https://github.com/DisplayXR/displayxr-host) and writes it to `python\bin\`. Without them, Start 3D falls back to the OpenXR window (see *Runtime*).
 4. Run `Launch-ParaView-DisplayXR.cmd` (demo: flow around a heated disk), or
    `Launch-ParaView-DisplayXR.cmd your.pvsm` for your own state or data.
 5. Click **Start 3D** on the Macros toolbar.
@@ -103,11 +103,11 @@ ParaView (`DXR_INPUT_GAMEPAD_NAV=0`), because it would move the 3D away from Par
 
 **Texture mode (default).** `python/displayxr_viewport.py` renders two off-axis eyes with
 ParaView's own renderer (plain `vtkCamera`s with an explicit projection from the runtime's
-eye tangents). The host core (`native/core`, the app-neutral core shared with the DisplayXR
-adapters for 3D Slicer, MotionBuilder, Nuke and Houdini, built as `python\bin\displayxr_host.dll`)
+eye tangents). The [DisplayXR host library](https://github.com/DisplayXR/displayxr-host) (`python\bin\displayxr_host.dll`,
+shared with the other desktop app adapters)
 hands them to the runtime through `XR_DXR_win32_window_binding` and fits the eye
 separation to the comfort budget from the screen plane and the visible depth that ParaView
-reports each frame. The display's plug-in weaves, and `displayxr_paraview_gl.dll` blits the
+reports each frame. The display's plug-in weaves, and `displayxr_host_gl.dll` blits the
 woven frame back into the render view in the last `vtkRenderer`'s `EndEvent`, before VTK
 copies the frame out (WGL_NV_DX_interop2, one texel per pixel). The eye passes call the
 render window directly: the view's `StillRender()` would render the same eye twice.
@@ -155,8 +155,8 @@ runtime, the default, the 3D covers the whole panel, but navigation still works 
 view (the 3D follows the camera).
 
 The overlay window (#2332 / #2350 / #2353) is a stop-gap for testing and measurements.
-Texture mode is DisplayXR's direction, and the host core in `native/` is the seed of the
-shared host library; this module is the thin ParaView adapter around it.
+Texture mode is DisplayXR's direction, and this module is the thin ParaView
+adapter around the shared host library.
 
 Panel size and viewing distance come from DisplayXR's display info (`displayxr-cli status
 --json`; the log notes when it falls back to a default panel). The comfort budget is still a
