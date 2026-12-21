@@ -32,6 +32,7 @@ BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
 BINDING = "displayxr_host.py"
 
 dxrh = None   # the host library's Python binding, loaded from bin/ with the DLLs
+dxrplace = None  # displayxr_placement.py: where the view really is on the screen
 dxrvtk = None  # displayxr_vtk.py: where the glass goes, loaded the same way
 _libs = None
 
@@ -39,7 +40,7 @@ _libs = None
 def available():
     """True if the host library is in bin/ (native/build.bat)."""
     return all(os.path.exists(os.path.join(BIN, n))
-               for n in (BINDING, "displayxr_vtk.py", "displayxr_host.dll", "displayxr_host_gl.dll", "openxr_loader.dll"))
+               for n in (BINDING, "displayxr_vtk.py", "displayxr_placement.py", "displayxr_host.dll", "displayxr_host_gl.dll", "openxr_loader.dll"))
 
 
 def _module(name, filename):
@@ -50,9 +51,10 @@ def _module(name, filename):
 
 
 def _load():
-    global dxrh, dxrvtk, _libs
+    global dxrh, dxrvtk, dxrplace, _libs
     if _libs is None:
         dxrvtk = _module("displayxr_vtk", "displayxr_vtk.py")
+        dxrplace = _module("displayxr_placement", "displayxr_placement.py")
         module = _module("displayxr_host", BINDING)
         _libs = module.load(BIN, name="ParaView", app_id="displayxr-paraview",
                             log_name="displayxr-paraview-host.log",
@@ -131,14 +133,19 @@ def set_exact_frustum(cam, eye):
 class ViewportSession:
     """One texture-mode 3D session on a ParaView render view."""
 
-    def __init__(self, view, main_hwnd, origin_fn):
+    def __init__(self, view, main_hwnd, origin_fn, log=print):
         self.host, self.gl = _load()
         self.subject = dxrvtk.Subject()
+        # DXR_HOST_FULL_EYES=1: draw everything at full size, to compare the cost.
+        self.lean = os.environ.get("DXR_HOST_FULL_EYES") != "1"
+        self.woven = False             # the last render was covered by the woven image
+        self._volumes = None
         self.view = view
         self.main_hwnd = main_hwnd
         self.origin_fn = origin_fn      # () -> (x, y) of the render view, main-window client px, or None
         self.rw = view.GetRenderWindow()
         self.ren = view.GetRenderer()
+        self.place = dxrplace.Placement(main_hwnd, lambda: dxrplace.shown_frame(self.rw), log)
         self.target = None
         self.serial = 0
         self.pairs = 0
@@ -156,7 +163,7 @@ class ViewportSession:
         w, h = (int(v) for v in self.rw.GetActualSize())
         if origin is None or w <= 0 or h <= 0:
             return None
-        return (origin[0], origin[1], w, h)
+        return self.place.origin(origin[0], origin[1], w, h)
 
     def start(self):
         rect = self.rect()
@@ -170,6 +177,10 @@ class ViewportSession:
 
     def stop(self, render=True):
         self.host.dxrh_stop()
+        self.woven = False
+        if self._volumes is not None:
+            self._volumes.release()
+            self._volumes = None
         # One more render with the observer on releases the GL objects on VTK's context
         # (skipped at exit: the process is going away with the context).
         if render:
@@ -235,11 +246,15 @@ class ViewportSession:
     def _observe(self):
         ren = self._last_renderer()
         self._obs_ren = ren
+        self._volumes = dxrvtk.HiddenVolumes(self.ren, self._covered)
         self._obs = ren.AddObserver(vtkCommand.EndEvent, self._on_end)
+
+    def _covered(self):
+        return self.lean and self.woven and not self._in_eyes
 
     def _on_end(self, *_):
         if not self._in_eyes:
-            self.gl.dxrh_gl_present()
+            self.woven = self.gl.dxrh_gl_present() == 1
 
     def content_depth(self, cam):
         """Nearest/farthest visible content along the view direction (world units), or None."""
@@ -279,6 +294,8 @@ class ViewportSession:
         if rect is not None and rect != self.target:
             self.target = rect
             self.host.dxrh_set_target(ctypes.c_void_p(self.main_hwnd), *rect)
+        if self.woven and self.place.hold():
+            return False
         eyes = (dxrh.Eye * 2)()
         serial = ctypes.c_uint32()
         if not self.host.dxrh_get_eyes(ctypes.byref(eyes), ctypes.byref(serial)):
@@ -288,6 +305,14 @@ class ViewportSession:
         self.serial = serial.value
         self._render_pair(eyes, serial.value, pv_cam)
         return True
+
+    def eye_size(self, w, h):
+        """Pixels to draw each eye at: what the runtime wants for a w x h view. More
+        would cost time and be scaled down again."""
+        ew, eh = ctypes.c_int(), ctypes.c_int()
+        if not self.lean or not self.host.dxrh_render_size(ctypes.byref(ew), ctypes.byref(eh)) or ew.value <= 0 or eh.value <= 0:
+            return w, h
+        return min(ew.value, w), min(eh.value, h)
 
     def _render_pair(self, eyes, serial, pv_cam):
         from vtkmodules.util.numpy_support import vtk_to_numpy
@@ -300,6 +325,7 @@ class ViewportSession:
         rens = self.rw.GetRenderers()
         sharing = [rens.GetItemAsObject(i) for i in range(rens.GetNumberOfItems())
                    if rens.GetItemAsObject(i).GetActiveCamera() is pv_cam]
+        ew, eh = self.eye_size(w, h)
         imgs = []  # (vtk array, last-row address) per eye; the array keeps the pixels alive
         self._in_eyes = True
         try:
@@ -312,13 +338,14 @@ class ViewportSession:
                     r.SetActiveCamera(ec)
                 self.ren.ResetCameraClippingRange()
                 set_exact_frustum(ec, eyes[i])
-                self.rw.Render()
+                with dxrvtk.eye_viewport(self.rw, ew, eh):
+                    self.rw.Render()
                 arr = vtkUnsignedCharArray()
-                self.rw.GetRGBACharPixelData(0, 0, w - 1, h - 1, 0, arr)
-                px = vtk_to_numpy(arr)  # bottom row first, tightly packed: w * h * 4 bytes
-                if px.size != w * h * 4 or not px.flags["C_CONTIGUOUS"]:
-                    raise RuntimeError("eye readback is %d bytes, expected %d" % (px.size, w * h * 4))
-                imgs.append((arr, px.ctypes.data + (h - 1) * w * 4))
+                self.rw.GetRGBACharPixelData(0, 0, ew - 1, eh - 1, 0, arr)
+                px = vtk_to_numpy(arr)  # bottom row first, tightly packed: ew * eh * 4 bytes
+                if px.size != ew * eh * 4 or not px.flags["C_CONTIGUOUS"]:
+                    raise RuntimeError("eye readback is %d bytes, expected %d" % (px.size, ew * eh * 4))
+                imgs.append((arr, px.ctypes.data + (eh - 1) * ew * 4))
         finally:
             for r in sharing:
                 r.SetActiveCamera(pv_cam)
@@ -326,6 +353,6 @@ class ViewportSession:
             self._in_eyes = False
         # Last row + negative stride: the core reads the bottom-up readback top row
         # first, so no flipped copy is made here.
-        self.host.dxrh_submit_rgba8(imgs[0][1], imgs[1][1], w, h, -w * 4, serial)
+        self.host.dxrh_submit_rgba8(imgs[0][1], imgs[1][1], ew, eh, -ew * 4, serial)
         self.pairs += 1
         self.rw.Render()  # ParaView's own camera; EndEvent draws the woven frame

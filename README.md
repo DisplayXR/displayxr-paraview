@@ -118,7 +118,9 @@ woven frame back into the render view in the last `vtkRenderer`'s `EndEvent`, be
 copies the frame out (WGL_NV_DX_interop2, one texel per pixel). The eye passes call the
 render window directly: the view's `StillRender()` would render the same eye twice.
 `Follow-ParaView.ps1` publishes where the render view is in ParaView's window; its size
-comes from VTK, so the weave is phased for exactly the pixels VTK draws.
+comes from VTK, so the weave is phased for exactly the pixels VTK draws. The position is then measured on the screen and corrected
+(`displayxr_placement.py`): at 250 % display scaling the reported one was 2 rows off. Each eye is drawn at the
+size the runtime asks for, not at the full view size (`DXR_HOST_FULL_EYES=1` for the old behaviour).
 
 **OpenXR window (`DXR_PV_MODE=overlay`, or without the native helpers).** ParaView ships
 VTK's OpenXR module in its Python. `python/displayxr_paraview.py`:

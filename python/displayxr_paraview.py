@@ -436,7 +436,7 @@ class _ViewportSession(_Session):
         )
         simple.Render(self.view)
         try:
-            self.vp = displayxr_viewport.ViewportSession(self.view, self.host, self._origin)
+            self.vp = displayxr_viewport.ViewportSession(self.view, self.host, self._origin, _log)
             err = self.vp.start()
         except OSError as e:
             err = "could not load the DisplayXR host core (%s)" % (e,)
