@@ -16,6 +16,8 @@ import displayxr_paraview
 
 Set-Content -Encoding UTF8 (Join-Path $macros "Start 3D.py") ($header + "`ndisplayxr_paraview.start()`n")
 Set-Content -Encoding UTF8 (Join-Path $macros "Exit 3D.py") ($header + "`ndisplayxr_paraview.stop()`n")
+# Natural depth <-> the earlier fixed budget, live. Also in the Macros menu if the toolbar is full.
+Set-Content -Encoding UTF8 (Join-Path $macros "3D Depth.py") ($header + "`ndisplayxr_paraview.toggle_rig()`n")
 # Omniverse: live USD export for USD Composer (toggle; switching it on exports at once).
 # Three buttons only: more overflow ParaView's Macros toolbar and hide Start 3D.
 Remove-Item -ErrorAction SilentlyContinue (Join-Path $macros "Send to Omniverse.py")

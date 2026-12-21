@@ -58,8 +58,7 @@ internet; unblock the folder once with
 In texture mode the depth is **natural** by default (a display rig): the render view is a
 window into the scene, with the screen plane a third of the way into the data's range of
 distances from the camera. This has not been checked by a person on the 3D panel yet. To
-switch live, run `displayxr_paraview.toggle_rig()` in ParaView's Python Shell (after
-`import displayxr_paraview`). The rest of this section describes the fixed budget.
+switch live, click **3D Depth** (Macros toolbar or menu). The rest of this section describes the fixed budget.
 
 Depth stays inside the display's comfort budget as you zoom or change the data: the scene
 moves forward or back to fit, and when you zoom into a very deep region the 3D is shown
