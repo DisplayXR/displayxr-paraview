@@ -38,7 +38,8 @@ ParaView's browser viewer, ParaView Glance, runs in 3D in the DisplayXR Browser:
 | `--dev` (first argument) or `DXR_RUNTIME=dev` | a dev build of the runtime instead |
 | `DXR_DEV_RUNTIME` | the dev build's `DisplayXR_win64.json` (default: a `displayxr-runtime` checkout next to this repo, `..\displayxr-runtime\_package\bin`) |
 | `PARAVIEW_EXE` / `PARAVIEW_HOME` | the `paraview.exe` / ParaView install folder to run |
-| `DXR_PV_DEPTH` | depth strength at Start 3D: `1.0` (default) fills the comfort budget; e.g. `1.4` for stronger 3D (seated check: "good"), up to `2.0` |
+| `DXR_PV_DEPTH` | depth strength at Start 3D. Natural depth: `1.0` is real proportions and the most, default `0.6`. Fixed budget: `1.0` (default) fills the budget, up to `2.0` |
+| `DXR_PV_RIG=budget` | the earlier fixed depth budget instead of natural depth |
 | `DXR_PV_MODE=overlay` | the older OpenXR render window instead of texture mode |
 
 Without `PARAVIEW_EXE` or `PARAVIEW_HOME`, `tools\Find-ParaView.ps1` picks the newest ParaView
@@ -53,6 +54,11 @@ The launcher runs the helper scripts in this folder (`Install-Macros.ps1`,
 bypasses it. If you downloaded the repo as a zip, Windows marks the scripts as from the
 internet; unblock the folder once with
 `Get-ChildItem -Recurse -LiteralPath <folder> | Unblock-File`.
+
+In texture mode the depth is **natural** by default (a display rig): the render view is a
+window into the scene, with the screen plane a third of the way into the data's range of
+distances from the camera. This has not been checked by a person on the 3D panel yet. To
+switch live, click **3D Depth** (Macros toolbar or menu). The rest of this section describes the fixed budget.
 
 Depth stays inside the display's comfort budget as you zoom or change the data: the scene
 moves forward or back to fit, and when you zoom into a very deep region the 3D is shown
@@ -105,14 +111,16 @@ ParaView (`DXR_INPUT_GAMEPAD_NAV=0`), because it would move the 3D away from Par
 ParaView's own renderer (plain `vtkCamera`s with an explicit projection from the runtime's
 eye tangents). The [DisplayXR host library](https://github.com/DisplayXR/displayxr-host) (`python\bin\displayxr_host.dll`,
 shared with the other desktop app adapters)
-hands them to the runtime through `XR_DXR_win32_window_binding` and fits the eye
+hands them to the runtime through `XR_DXR_win32_window_binding`. With the fixed budget it also fits the eye
 separation to the comfort budget from the screen plane and the visible depth that ParaView
 reports each frame. The display's plug-in weaves, and `displayxr_host_gl.dll` blits the
 woven frame back into the render view in the last `vtkRenderer`'s `EndEvent`, before VTK
 copies the frame out (WGL_NV_DX_interop2, one texel per pixel). The eye passes call the
 render window directly: the view's `StillRender()` would render the same eye twice.
 `Follow-ParaView.ps1` publishes where the render view is in ParaView's window; its size
-comes from VTK, so the weave is phased for exactly the pixels VTK draws.
+comes from VTK, so the weave is phased for exactly the pixels VTK draws. The position is then measured on the screen and corrected
+(`displayxr_placement.py`): at 250 % display scaling the reported one was 2 rows off. Each eye is drawn at the
+size the runtime asks for, not at the full view size (`DXR_HOST_FULL_EYES=1` for the old behaviour).
 
 **OpenXR window (`DXR_PV_MODE=overlay`, or without the native helpers).** ParaView ships
 VTK's OpenXR module in its Python. `python/displayxr_paraview.py`:

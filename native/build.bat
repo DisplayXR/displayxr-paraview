@@ -6,7 +6,7 @@ rem Gets the DisplayXR host library (https://github.com/DisplayXR/displayxr-host
 rem at the pinned commit, builds it and copies it to python\bin, where the module
 rem loads it. Needs git and VS 2022 (x64 C++ with CMake).
 setlocal
-set HOST_REF=8db5990ad83862d1b02ce73729cfcff582404d07
+set HOST_REF=18f6647e2a189d3f4f6165a2022a021a9a2f9bad
 set ROOT=%~dp0
 set SRC=%ROOT%build\displayxr-host
 set OUT=%ROOT%..\python\bin
@@ -25,5 +25,5 @@ cmake --install "%SRC%\build" --config Release --prefix "%ROOT%build\dist" || ex
 
 if not exist "%OUT%" mkdir "%OUT%"
 copy /y "%ROOT%build\dist\bin\*.dll" "%OUT%\" >nul || exit /b 1
-copy /y "%ROOT%build\dist\python\displayxr_host.py" "%OUT%\" >nul || exit /b 1
+copy /y "%ROOT%build\dist\python\*.py" "%OUT%\" >nul || exit /b 1
 echo Built %OUT%

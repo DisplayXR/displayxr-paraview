@@ -46,6 +46,10 @@ FRONT_BUDGET = 0.14e-2
 BEHIND_BUDGET = 0.42e-2
 #: Interpupillary distance the rig's ipdFactor scales, metres.
 NOMINAL_IPD_M = 0.063
+#: Depth style in texture mode: "natural" = display rig (the render view is a window into
+#: the scene, 1.0 = real proportions), "budget" = the eye separation fitted to the budget
+#: above. DXR_PV_RIG=budget starts with the old one. Natural starts below full.
+START_DEPTH = {"natural": 0.6, "budget": 1.0}
 #: How long between XR frames, ms (the runtime paces the real rate).
 FRAME_MS = 11
 
@@ -432,14 +436,15 @@ class _ViewportSession(_Session):
         )
         simple.Render(self.view)
         try:
-            self.vp = displayxr_viewport.ViewportSession(self.view, self.host, self._origin)
+            self.vp = displayxr_viewport.ViewportSession(self.view, self.host, self._origin, _log)
             err = self.vp.start()
         except OSError as e:
             err = "could not load the DisplayXR host core (%s)" % (e,)
         if err:
             _log("3D did not start: " + err)
             return False
-        self.vp.set_depth(self.depth_strength)
+        self._subject_failed = False
+        self.set_rig(_rig_name, self.depth_strength)
         self.nav = gamepad.Navigator(self.view, self.host)
         self.last_tick = time.time()
         self.ticks = 0  # timer ticks; self.frames only counts rendered pairs
@@ -452,6 +457,23 @@ class _ViewportSession(_Session):
     def _origin(self):
         rect = coupling.read_view_rect()
         return (rect[0], rect[1]) if rect else None
+
+    def set_rig(self, name, strength):
+        self.rig_name = name
+        self.vp.set_rig(name == "natural")
+        self.vp.set_depth(strength)
+        _log("depth style: %s, strength %.2f" % (name, strength))
+
+    def _natural_glass(self, cam):
+        """Natural depth: the glass a third of the way into the subject (displayxr_vtk)."""
+        try:
+            fit = self.vp.subject_fit(cam)
+        except Exception as e:
+            if not self._subject_failed:  # once: this runs every tick
+                self._subject_failed = True
+                _log("could not sample the scene, the glass uses its bounds: %r" % (e,))
+            return None
+        return (fit[0] * self.focus_scale, fit[1:]) if fit else None
 
     def _glass(self, cam):
         """Glass distance from the camera: where the visible content fills the front and the
@@ -486,7 +508,7 @@ class _ViewportSession(_Session):
             self.last_tick = now
             self._follow_slider()
             cam = self.pv_renderer.GetActiveCamera()
-            glass, content = self._glass(cam)
+            glass, content = (self.rig_name == "natural" and self._natural_glass(cam)) or self._glass(cam)
             self.vp.set_camera(cam, glass, content)
             if self.vp.tick(cam):
                 self.frames += 1
@@ -529,20 +551,40 @@ def texture_mode():
 
 
 _session = None
+_rig_name = "budget" if os.environ.get("DXR_PV_RIG", "").lower() == "budget" else "natural"
+
+
+def _start_depth():
+    """DXR_PV_DEPTH, else the default of the depth style in use."""
+    try:
+        return float(os.environ["DXR_PV_DEPTH"])
+    except (KeyError, ValueError):
+        return START_DEPTH[_rig_name if texture_mode() else "budget"]
+
+
+def set_rig(name, strength=None):
+    """Depth style "natural" or "budget", live; also for the next Start 3D."""
+    global _rig_name
+    if name not in START_DEPTH:
+        raise ValueError("depth style is 'natural' or 'budget'")
+    _rig_name = name
+    if isinstance(_session, _ViewportSession):
+        _session.set_rig(name, START_DEPTH[name] if strength is None else strength)
+
+
+def toggle_rig():
+    set_rig("budget" if _rig_name == "natural" else "natural")
 
 
 def start(depth_strength=None):
     """Start 3D for the active render view, its depth fitted to the display's comfort budget
     for the current view. While 3D is active, Start 3D again re-fits the depth (after zooming
-    a lot, or to another view). depth_strength scales the fitted depth: 1.0 (the default)
-    fills the comfort budget; DXR_PV_DEPTH sets it for Start 3D, e.g. 1.4 for stronger 3D
-    (texture mode allows up to 2.0)."""
+    a lot, or to another view). depth_strength: with natural depth, 1.0 = real proportions
+    (the most; default 0.6); with the budget, 1.0 = budget filled (the default; texture mode
+    allows up to 2.0). DXR_PV_DEPTH sets it for Start 3D."""
     global _session
     if depth_strength is None:
-        try:
-            depth_strength = float(os.environ.get("DXR_PV_DEPTH", "1.0"))
-        except ValueError:
-            depth_strength = 1.0
+        depth_strength = _start_depth()
     if _session is not None:
         _log("re-fitting depth to the current view")
         stop()
