@@ -356,3 +356,6 @@ class ViewportSession:
         self.host.dxrh_submit_rgba8(imgs[0][1], imgs[1][1], ew, eh, -ew * 4, serial)
         self.pairs += 1
         self.rw.Render()  # ParaView's own camera; EndEvent draws the woven frame
+        # Tell the runtime when it was shown, so the display predicts the eyes over the real
+        # delay. ParaView's Python can't see Qt's swap: the time is the end of this render.
+        self.gl.dxrh_gl_report_present(0, dxrh.PRESENT_DRAW)
