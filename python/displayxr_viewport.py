@@ -139,6 +139,7 @@ class ViewportSession:
         # DXR_HOST_FULL_EYES=1: draw everything at full size, to compare the cost.
         self.lean = os.environ.get("DXR_HOST_FULL_EYES") != "1"
         self.woven = False             # the last render was covered by the woven image
+        self.show_now = os.environ.get("DXR_HOST_SHOW") != "0"
         self._volumes = None
         self.view = view
         self.main_hwnd = main_hwnd
@@ -252,6 +253,14 @@ class ViewportSession:
     def _covered(self):
         return self.lean and self.woven and not self._in_eyes
 
+    def _show(self):
+        """Make Qt put the frame on the screen now. Left alone, Qt shows the view only when
+        its own repaint comes up between our ticks: 9 times a second while 28 to 35 eye
+        pairs a second were drawn (PresentMon). With this, every pair drawn is shown,
+        about 21 a second. DXR_HOST_SHOW=0 gives the old behaviour."""
+        if self.show_now:
+            ctypes.windll.user32.RedrawWindow(ctypes.c_void_p(self.main_hwnd), None, None, 0x0001 | 0x0100)  # INVALIDATE | UPDATENOW
+
     def _on_end(self, *_):
         if not self._in_eyes:
             self.woven = self.gl.dxrh_gl_present() == 1
@@ -356,3 +365,4 @@ class ViewportSession:
         self.host.dxrh_submit_rgba8(imgs[0][1], imgs[1][1], ew, eh, -ew * 4, serial)
         self.pairs += 1
         self.rw.Render()  # ParaView's own camera; EndEvent draws the woven frame
+        self._show()
