@@ -120,7 +120,9 @@ render window directly: the view's `StillRender()` would render the same eye twi
 `Follow-ParaView.ps1` publishes where the render view is in ParaView's window; its size
 comes from VTK, so the weave is phased for exactly the pixels VTK draws. The position is then measured on the screen and corrected
 (`displayxr_placement.py`): at 250 % display scaling the reported one was 2 rows off. Each eye is drawn at the
-size the runtime asks for, not at the full view size (`DXR_HOST_FULL_EYES=1` for the old behaviour).
+size the runtime asks for, not at the full view size (`DXR_HOST_FULL_EYES=1` for the old behaviour). After each pair the
+window is repainted at once (`DXR_HOST_SHOW=0` for the old behaviour): left to Qt's own repaint, only about 9 of
+some 30 pairs a second reached the screen.
 
 **OpenXR window (`DXR_PV_MODE=overlay`, or without the native helpers).** ParaView ships
 VTK's OpenXR module in its Python. `python/displayxr_paraview.py`:
