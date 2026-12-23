@@ -140,6 +140,9 @@ class ViewportSession:
         self.lean = os.environ.get("DXR_HOST_FULL_EYES") != "1"
         self.woven = False             # the last render was covered by the woven image
         self.show_now = os.environ.get("DXR_HOST_SHOW") != "0"
+        # DXR_HOST_OVER=1: the runtime shows the 3D itself, in a window of the host library
+        # over the render view, at the display's rate. ParaView then only draws the eyes.
+        self.over = os.environ.get("DXR_HOST_OVER") == "1"
         self._volumes = None
         self.view = view
         self.main_hwnd = main_hwnd
@@ -164,6 +167,8 @@ class ViewportSession:
         w, h = (int(v) for v in self.rw.GetActualSize())
         if origin is None or w <= 0 or h <= 0:
             return None
+        if self.over:  # the runtime knows where its own window is; nothing to measure
+            return (origin[0], origin[1], w, h)
         return self.place.origin(origin[0], origin[1], w, h)
 
     def start(self):
@@ -171,9 +176,11 @@ class ViewportSession:
         if rect is None:
             return "the render view's position on screen isn't known yet (Follow-ParaView.ps1 not running?)"
         self.target = rect
-        if self.host.dxrh_start_in_viewport(ctypes.c_void_p(self.main_hwnd), *rect) != 0:
+        start = self.host.dxrh_start_over_viewport if self.over else self.host.dxrh_start_in_viewport
+        if start(ctypes.c_void_p(self.main_hwnd), *rect) != 0:
             return self.status()
-        self._observe()
+        if not self.over:
+            self._observe()
         return None
 
     def stop(self, render=True):
@@ -303,7 +310,7 @@ class ViewportSession:
         if rect is not None and rect != self.target:
             self.target = rect
             self.host.dxrh_set_target(ctypes.c_void_p(self.main_hwnd), *rect)
-        if self.woven and self.place.hold():
+        if not self.over and self.woven and self.place.hold():
             return False
         eyes = (dxrh.Eye * 2)()
         serial = ctypes.c_uint32()
@@ -364,5 +371,7 @@ class ViewportSession:
         # first, so no flipped copy is made here.
         self.host.dxrh_submit_rgba8(imgs[0][1], imgs[1][1], ew, eh, -ew * 4, serial)
         self.pairs += 1
+        if self.over:
+            return  # the view is covered; drawing it again would only cost time
         self.rw.Render()  # ParaView's own camera; EndEvent draws the woven frame
         self._show()
