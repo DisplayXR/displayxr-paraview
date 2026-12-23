@@ -10,9 +10,8 @@ mouse as usual, and the panels, pipeline and filters keep working. **Exit 3D** r
 their own windows at the same time.
 
 > **Preview release (v0.x). Research use only, not for diagnosis.** Research and
-> visualization software; not a medical device. The module will move onto the shared
-> DisplayXR host library in a later release. No model weights or patient data are bundled.
-> Tested on a newer Leia SR runtime; older Leia SR versions are being checked.
+> visualization software; not a medical device. No model weights or patient data are bundled.
+> Tested on a recent Leia SR runtime only.
 
 ## In the browser (ParaView Glance)
 
@@ -24,7 +23,10 @@ ParaView's browser viewer, ParaView Glance, runs in 3D in the DisplayXR Browser:
 1. ParaView (tested with 6.2), the zip or installer from paraview.org. The launcher uses the
    newest one it finds (see *Launcher options* below).
 2. The DisplayXR runtime (v2.55 or later) with its Leia SR plug-in, and PowerShell 7 (`pwsh`).
-3. Build the native helpers once: `native\build.bat` (git and Visual Studio 2022, x64 C++). It gets the
+3. Get the files. Either download `displayxr-paraview-<version>-win64.zip` from the
+   [releases](https://github.com/DisplayXR/displayxr-paraview/releases) and unpack it (the native helpers are in it,
+   prebuilt, in `python\bin\`; the DLLs are not code-signed). Or clone this repository and build them once:
+   `native\build.bat` (git and Visual Studio 2022, x64 C++). It gets the
    [DisplayXR host library](https://github.com/DisplayXR/displayxr-host) and writes it to `python\bin\`. Without them, Start 3D falls back to the OpenXR window (see *Runtime*).
 4. Run `Launch-ParaView-DisplayXR.cmd` (demo: flow around a heated disk), or
    `Launch-ParaView-DisplayXR.cmd your.pvsm` for your own state or data.
@@ -152,7 +154,7 @@ OpenVR.
 ## Runtime
 
 Texture mode needs the released runtime v2.55 or later (seated-verified on v2.57.1 with the
-Leia SR plug-in 2.19.1). The OpenXR-window mode embedded in ParaView's window needs a dev
+Leia SR plug-in 2.19.1, and 2026-12-21 on v2.76.9 with plug-in 2.31.8, natural depth). The OpenXR-window mode embedded in ParaView's window needs a dev
 build:
 
 | Needs | Where |
